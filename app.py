@@ -12,7 +12,11 @@ from src.data import (add_messages, add_suggestion, delete_messages, load_datase
 from src.github_sync import get_file, push_file
 from src.model import ensure_model, explain, predict_proba, train
 
-st.set_page_config(page_title="Détecteur de messages frauduleux", page_icon="🛡️", layout="wide")
+COURS = "INF365 – Ingénierie de données"
+UNIVERSITE = "Université de Douala"
+EQUIPE = "root-237, lady Anne, Bony, Bryan, Mbeumo, MLM"  # ex. "Nom 1, Nom 2, Nom 3" ; laissez vide pour ne rien afficher
+
+st.set_page_config(page_title="Détection de messages frauduleux", layout="wide")
 
 
 # ───────────────────────── Utilitaires ─────────────────────────
@@ -70,7 +74,7 @@ def sync_up(paths, silent=False) -> bool:
                 push_file(cfg["token"], cfg["repo"], FICHIERS[path], path.read_bytes(),
                           "Mise à jour des données depuis l'application", cfg["branch"], cfg["base"])
         if not silent:
-            st.toast("☁️ Sauvegardé sur GitHub", icon="✅")
+            st.toast("Données sauvegardées sur GitHub")
         return True
     except Exception as e:
         if not silent:
@@ -81,9 +85,9 @@ def sync_up(paths, silent=False) -> bool:
 def sidebar_status():
     etat = bootstrap()
     if etat == "off":
-        st.sidebar.warning("⚠️ Sauvegarde GitHub non configurée : les ajouts disparaîtront au redémarrage.")
+        st.sidebar.warning("Sauvegarde GitHub non configurée : les ajouts disparaîtront au redémarrage.")
     elif etat == "ok":
-        st.sidebar.caption("☁️ Données sauvegardées sur GitHub")
+        st.sidebar.caption("Données sauvegardées sur GitHub")
     else:
         st.sidebar.error(f"Synchronisation GitHub impossible — {etat}")
 
@@ -101,7 +105,7 @@ def sidebar_login():
             st.rerun()
         return
     pwd_ref = secret("ADMIN_PASSWORD")
-    with st.sidebar.expander("🔐 Administration"):
+    with st.sidebar.expander("Administration"):
         if not pwd_ref:
             st.warning("Aucun mot de passe défini. Ajoutez ADMIN_PASSWORD dans .streamlit/secrets.toml (voir README).")
             return
@@ -117,7 +121,7 @@ def sidebar_login():
 def need_admin() -> bool:
     if is_admin():
         return False
-    st.info("🔐 Cette section est réservée à l'administrateur. Connectez-vous dans la barre latérale.")
+    st.info("Cette section est réservée à l'administrateur. Connectez-vous dans la barre latérale.")
     return True
 
 
@@ -129,15 +133,15 @@ def retrain():
 
 # ───────────────────────── Pages ─────────────────────────
 EXEMPLES = {
-    "🎁 Faux gain": "FÉLICITATIONS! Vous avez gagné 500000 FCFA. Appelez le 655123456 maintenant ou cliquez http://bit.ly/xyz",
-    "🏦 Faux Mobile Money": "Cher client, votre compte est bloqué. Envoyez votre code PIN au 690000000 pour le débloquer.",
-    "💬 Message normal": "Salut, tu viens ce soir à la réunion de 18h ? On se retrouve devant l'université.",
+    "Faux gain": "FÉLICITATIONS! Vous avez gagné 500000 FCFA. Appelez le 655123456 maintenant ou cliquez http://bit.ly/xyz",
+    "Faux Mobile Money": "Cher client, votre compte est bloqué. Envoyez votre code PIN au 690000000 pour le débloquer.",
+    "Message normal": "Salut, tu viens ce soir à la réunion de 18h ? On se retrouve devant l'université.",
 }
 
 
 def page_analyse():
     pipe, _ = get_model()
-    st.title("🛡️ Détecteur de messages frauduleux")
+    st.title("Détection de messages frauduleux")
     st.caption("Collez un SMS ou un message WhatsApp : le modèle estime la probabilité qu'il soit frauduleux.")
 
     cols = st.columns(len(EXEMPLES))
@@ -156,11 +160,11 @@ def page_analyse():
         return
     p = r["p"]
     if p >= SEUIL_FRAUDE:
-        st.error(f"🚨 **Message probablement frauduleux** — risque {p:.0%}")
+        st.error(f"**Message probablement frauduleux** — risque {p:.0%}")
     elif p >= SEUIL_SUSPECT:
-        st.warning(f"⚠️ **Message suspect** — risque {p:.0%}. Ne cliquez sur rien et vérifiez auprès de l'expéditeur officiel.")
+        st.warning(f"**Message suspect** — risque {p:.0%}. Ne cliquez sur rien et vérifiez auprès de l'expéditeur officiel.")
     else:
-        st.success(f"✅ **Message probablement normal** — risque {p:.0%}")
+        st.success(f"**Message probablement normal** — risque {p:.0%}")
     st.progress(min(max(p, 0.0), 1.0))
 
     c1, c2 = st.columns(2)
@@ -177,7 +181,7 @@ def page_analyse():
         if not r["exp"]["rassurant"]:
             st.caption("Rien de notable.")
 
-    st.caption("⚠️ Outil d'aide à la décision, pas une garantie. Ne communiquez jamais votre code PIN, "
+    st.caption("Outil d'aide à la décision, pas une garantie. Ne communiquez jamais votre code PIN, "
                "et n'effectuez aucun transfert sur la base d'un seul message.")
 
     with st.expander("Ce résultat est faux ? Aidez à améliorer le modèle"):
@@ -193,7 +197,7 @@ def page_analyse():
 
 
 def page_ajout():
-    st.title("➕ Enrichir le dataset")
+    st.title("Enrichir le dataset")
     if need_admin():
         return
     t1, t2, t3 = st.tabs(["Un message", "Import CSV", "Suggestions des visiteurs"])
@@ -205,7 +209,7 @@ def page_ajout():
             if st.form_submit_button("Ajouter au dataset", type="primary"):
                 res = add_messages([(m, 1 if lab == "Frauduleux" else 0)])
                 if res["ajoutes"]:
-                    st.success("Message ajouté. Réentraînez le modèle (page « Dataset & modèle »).")
+                    st.success("Message ajouté. Réentraînez le modèle (page « Données et modèle »).")
                     sync_up([DATA_PATH])
                 elif res["doublons"]:
                     st.warning("Ce message existe déjà dans le dataset.")
@@ -262,7 +266,7 @@ def page_ajout():
 
 def page_dataset():
     pipe, metrics = get_model()
-    st.title("📊 Dataset & modèle")
+    st.title("Données et modèle")
     df = load_dataset()
 
     c = st.columns(4)
@@ -310,22 +314,22 @@ def page_dataset():
     if need_admin():
         return
     a, b, c3 = st.columns(3)
-    if a.button("🔁 Réentraîner le modèle", type="primary"):
+    if a.button("Réentraîner le modèle", type="primary"):
         retrain()
         st.success("Modèle réentraîné.")
         st.rerun()
-    b.download_button("⬇️ Télécharger le dataset", DATA_PATH.read_bytes(),
+    b.download_button("Télécharger le dataset", DATA_PATH.read_bytes(),
                       file_name="dataset_messages_nettoye.csv", mime="text/csv")
 
     with c3:
         if gh_cfg():
-            if st.button("☁️ Forcer la sauvegarde GitHub"):
+            if st.button("Forcer la sauvegarde GitHub"):
                 if sync_up([DATA_PATH, SUGGESTIONS_PATH]):
                     st.success("Dataset sauvegardé.")
         else:
             st.caption("GitHub non configuré : téléchargez le CSV pour ne rien perdre (voir README).")
 
-    with st.expander("🗑️ Supprimer des messages (ex. erreur d'étiquette)"):
+    with st.expander("Supprimer des messages (ex. erreur d'étiquette)"):
         ids = st.multiselect("Identifiants à supprimer", df["identifiant"].tolist())
         if ids and st.button("Supprimer définitivement"):
             n = delete_messages(ids)
@@ -335,23 +339,69 @@ def page_dataset():
 
 
 def page_apropos():
-    st.title("ℹ️ À propos")
-    st.markdown("""
-**Fonctionnement** : le message est normalisé (liens, numéros, montants remplacés par des jetons génériques),
-transformé en vecteurs TF-IDF (mots et groupes de caractères), puis classé par une régression logistique.
+    _, m = get_model()
+    st.title("À propos du projet")
+    st.caption(f"Projet du cours {COURS} — {UNIVERSITE}, L3 Informatique" + (f" — {EQUIPE}" if EQUIPE else ""))
 
-**Limites à connaître**
-- Le dataset de départ est composé de SMS d'origine britannique traduits en français : le modèle connaît
-  très bien les fausses loteries, mais **beaucoup moins les arnaques locales** (Orange Money, MTN MoMo,
-  faux recruteurs, faux supports client…). Il peut aussi signaler à tort de vrais messages d'opérateurs.
-- Plus vous ajoutez de **vrais messages camerounais bien étiquetés**, plus le modèle devient pertinent.
-- Un score élevé n'est pas une preuve : en cas de doute, contactez directement l'opérateur ou l'organisme.
+    st.markdown("""
+### Contexte
+Au Cameroun, le Mobile Money (Orange Money, MTN MoMo) est utilisé tous les jours, et les messages
+frauduleux qui s'y rattachent sont devenus courants : faux gains, demandes de code PIN, faux recrutements,
+faux colis. Ce projet cherche à repérer automatiquement ce type de message à partir de son texte.
+
+### Objectif
+Mettre en place une chaîne de données complète, de la collecte à la mise en service : préparer un jeu de
+messages étiquetés, entraîner un classifieur, mesurer ses performances, le publier sous forme d'application
+web, et pouvoir enrichir le jeu de données au fil du temps.
+
+### Chaîne de traitement
+1. **Collecte et nettoyage** : jeu de départ en français, suppression des doublons et des lignes vides.
+2. **Préparation** : les liens, numéros de téléphone, montants et codes courts sont remplacés par des
+   jetons génériques, pour que le modèle retienne la présence de ces éléments plutôt que leur valeur.
+3. **Représentation** : TF-IDF sur les mots (1 à 2 mots) et sur les groupes de caractères (2 à 5).
+4. **Modèle** : régression logistique, choisie pour sa lisibilité (on peut afficher les mots qui ont pesé
+   dans la décision). Comparée à un SVM linéaire et à un Naive Bayes par validation croisée à 5 plis.
+5. **Évaluation** : 80 % des messages pour l'entraînement, 20 % pour le test.
+6. **Mise en service** : application Streamlit, code versionné sur GitHub, données sauvegardées dans une
+   branche dédiée du dépôt.
+7. **Mise à jour** : ajout de messages, import CSV, suggestions des visiteurs validées par l'administrateur,
+   puis réentraînement.
+
+### Données
+""")
+    st.markdown(
+        f"Le jeu actuel contient **{m['n_messages']} messages** ({m['n_frauduleux']} frauduleux, "
+        f"{m['n_normaux']} normaux). La base d'origine est le jeu SpamShield (licence CC BY 4.0), "
+        "composé de SMS britanniques traduits en français. Comme ils reflètent mal le contexte camerounais, "
+        f"**{m['n_locaux']} messages locaux** ont été ajoutés. Ceux dont l'identifiant commence par `CM` sont "
+        "des messages **rédigés pour le projet** (numéros fictifs), à partir de schémas d'arnaque courants : "
+        "ce ne sont pas des messages réels. Les messages ajoutés ensuite portent l'identifiant `AJ`.")
+
+    t = m["test"]
+    st.markdown("### Résultats")
+    st.markdown(
+        f"Sur {t['n_test']} messages de test : exactitude **{t['accuracy']:.1%}**, précision "
+        f"**{t['precision']:.1%}**, rappel **{t['recall']:.1%}**, F1 **{t['f1']:.1%}**. "
+        "Le détail (matrice de confusion, comparaison des modèles) est dans la page « Données et modèle ».")
+
+    st.markdown("""
+### Limites
+- La base d'origine est traduite : elle reconnaît très bien les fausses loteries, moins bien les arnaques
+  propres au Cameroun. Les messages locaux ajoutés compensent en partie, mais ils sont peu nombreux et
+  rédigés par l'équipe : les scores sur cette partie sont indicatifs.
+- Un score élevé n'est pas une preuve de fraude, un score bas n'est pas une garantie. En cas de doute,
+  contactez directement l'opérateur ou la banque.
+
+### Perspectives
+- Collecter des messages réels, anonymisés, avec l'accord de leurs propriétaires.
+- Tester d'autres représentations (par exemple des vecteurs de mots) et mesurer l'effet sur les messages locaux.
+- Ajouter une analyse par lot (fichier de messages) et un suivi des erreurs signalées par les utilisateurs.
 """)
 
 
 # ───────────────────────── Navigation ─────────────────────────
-PAGES = {"🔍 Analyser un message": page_analyse, "➕ Enrichir le dataset": page_ajout,
-         "📊 Dataset & modèle": page_dataset, "ℹ️ À propos": page_apropos}
+PAGES = {"Analyser un message": page_analyse, "Enrichir le dataset": page_ajout,
+         "Données et modèle": page_dataset, "À propos": page_apropos}
 choix = st.sidebar.radio("Navigation", list(PAGES))
 sidebar_login()
 sidebar_status()
