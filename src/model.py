@@ -14,7 +14,7 @@ from sklearn.naive_bayes import ComplementNB
 from sklearn.pipeline import FeatureUnion, Pipeline
 from sklearn.svm import LinearSVC
 
-from .config import LOCAL_WEIGHT, METRICS_PATH, MODEL_PATH, ORIGINAL_TAG, RANDOM_STATE
+from .config import LOCAL_WEIGHT, METRICS_PATH, MODEL_PATH, ORIGINAL_TAG, RANDOM_STATE, VALID_PATH
 from .data import load_dataset
 from .preprocess import TOKEN_LABELS, normalize
 
@@ -82,6 +82,16 @@ def train(df: pd.DataFrame | None = None) -> dict:
     MODEL_PATH.parent.mkdir(exist_ok=True)
     joblib.dump(final, MODEL_PATH)
 
+    # 4) Validation locale : messages écrits à part, jamais vus à l'entraînement
+    validation_locale = None
+    if VALID_PATH.exists():
+        val = pd.read_csv(VALID_PATH, encoding="utf-8-sig").dropna()
+        train_keys = {" ".join(m.casefold().split()) for m in X}
+        val = val[~val["message"].map(lambda m: " ".join(str(m).casefold().split())).isin(train_keys)]
+        if len(val) >= 10:
+            vp = final.predict(val["message"].astype(str))
+            validation_locale = _scores(val["label"].astype(int), vp)
+
     metrics = {
         "date_entrainement": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "hash_dataset": dataset_hash(df),
@@ -91,6 +101,7 @@ def train(df: pd.DataFrame | None = None) -> dict:
         "n_locaux": int((w > 1.0).sum()),
         "test": _scores(y[ite], pred),
         "test_local": test_local,
+        "validation_locale": validation_locale,
         "matrice_confusion": {"vrai_negatif": int(tn), "faux_positif": int(fp),
                               "faux_negatif": int(fn), "vrai_positif": int(tp)},
         "benchmark_f1_cv5": benchmark,

@@ -4,6 +4,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA_PATH = ROOT / "data" / "dataset_messages_nettoye.csv"
 SUGGESTIONS_PATH = ROOT / "data" / "suggestions.csv"
+BASE_PATH = ROOT / "data" / "base_camerounaise.csv"      # socle permanent, versionné avec le code
+VALID_PATH = ROOT / "data" / "validation_locale.csv"     # jamais utilisé pour entraîner
 MODEL_PATH = ROOT / "models" / "model.joblib"
 METRICS_PATH = ROOT / "models" / "metrics.json"
 

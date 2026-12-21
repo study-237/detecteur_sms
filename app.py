@@ -7,14 +7,14 @@ import pandas as pd
 import streamlit as st
 
 from src.config import DATA_PATH, SEUIL_FRAUDE, SEUIL_SUSPECT, SUGGESTIONS_PATH
-from src.data import (add_messages, add_suggestion, delete_messages, load_dataset,
+from src.data import (add_messages, add_suggestion, delete_messages, ensure_base, load_dataset,
                       load_suggestions, save_suggestions)
 from src.github_sync import get_file, push_file
 from src.model import ensure_model, explain, predict_proba, train
 
 COURS = "INF365 – Ingénierie de données"
 UNIVERSITE = "Université de Douala"
-EQUIPE = "root-237, lady Anne, Bony, Bryan, Mbeumo, MLM"  # ex. "Nom 1, Nom 2, Nom 3" ; laissez vide pour ne rien afficher
+EQUIPE = ""  # ex. "Nom 1, Nom 2, Nom 3" ; laissez vide pour ne rien afficher
 
 st.set_page_config(page_title="Détection de messages frauduleux", layout="wide")
 
@@ -48,16 +48,20 @@ def gh_cfg():
 def bootstrap() -> str:
     """Au démarrage : récupère le dataset sauvegardé (le disque de l'hébergeur repart de zéro)."""
     cfg = gh_cfg()
-    if not cfg:
-        return "off"
-    try:
-        for local, remote in FICHIERS.items():
-            content = get_file(cfg["token"], cfg["repo"], remote, cfg["branch"])
-            if content:
-                local.write_bytes(content)
-        return "ok"
-    except Exception as e:
-        return f"erreur : {e}"
+    etat = "off"
+    if cfg:
+        try:
+            for local, remote in FICHIERS.items():
+                content = get_file(cfg["token"], cfg["repo"], remote, cfg["branch"])
+                if content:
+                    local.write_bytes(content)
+            etat = "ok"
+        except Exception as e:
+            etat = f"erreur : {e}"
+    # Le socle camerounais est toujours réinséré, même si la sauvegarde distante est ancienne ou absente
+    if ensure_base() and etat == "ok":
+        sync_up([DATA_PATH], silent=True)
+    return etat
 
 
 def sync_up(paths, silent=False) -> bool:
@@ -282,11 +286,15 @@ def page_dataset():
     c[1].metric("Précision", f"{t['precision']:.1%}", help="Parmi les messages signalés frauduleux, part qui l'est vraiment.")
     c[2].metric("Rappel", f"{t['recall']:.1%}", help="Parmi les vraies fraudes, part détectée.")
     c[3].metric("F1", f"{t['f1']:.1%}")
-    tl = metrics.get("test_local")
-    if tl:
-        st.caption(f"Sur les messages locaux seulement ({tl['n_test']} messages de test) : exactitude "
-                   f"{tl['accuracy']:.0%}, rappel {tl['recall']:.0%}. Échantillon petit et rédigé par nous : "
-                   "ce chiffre est indicatif, pas une garantie.")
+    vl = metrics.get("validation_locale")
+    if vl:
+        st.markdown("**Validation locale** (messages camerounais écrits à part, jamais utilisés pour entraîner)")
+        c = st.columns(4)
+        c[0].metric("Exactitude", f"{vl['accuracy']:.1%}")
+        c[1].metric("Précision", f"{vl['precision']:.1%}")
+        c[2].metric("Rappel", f"{vl['recall']:.1%}")
+        c[3].metric("Messages", vl["n_test"])
+        st.caption("Échantillon réduit et rédigé par l'équipe : résultat indicatif, pas une garantie.")
     m = metrics["matrice_confusion"]
     st.dataframe(pd.DataFrame([[m["vrai_negatif"], m["faux_positif"]], [m["faux_negatif"], m["vrai_positif"]]],
                               index=["Réel : normal", "Réel : fraude"],
@@ -330,7 +338,10 @@ def page_dataset():
             st.caption("GitHub non configuré : téléchargez le CSV pour ne rien perdre (voir README).")
 
     with st.expander("Supprimer des messages (ex. erreur d'étiquette)"):
-        ids = st.multiselect("Identifiants à supprimer", df["identifiant"].tolist())
+        st.caption("Les messages du socle camerounais (CM…) sont protégés : ils se modifient dans "
+                   "data/base_camerounaise.csv.")
+        ids = st.multiselect("Identifiants à supprimer",
+                             [i for i in df["identifiant"].tolist() if not i.startswith("CM")])
         if ids and st.button("Supprimer définitivement"):
             n = delete_messages(ids)
             sync_up([DATA_PATH])
@@ -377,12 +388,16 @@ web, et pouvoir enrichir le jeu de données au fil du temps.
         "des messages **rédigés pour le projet** (numéros fictifs), à partir de schémas d'arnaque courants : "
         "ce ne sont pas des messages réels. Les messages ajoutés ensuite portent l'identifiant `AJ`.")
 
-    t = m["test"]
+    t, vl = m["test"], m.get("validation_locale")
     st.markdown("### Résultats")
     st.markdown(
         f"Sur {t['n_test']} messages de test : exactitude **{t['accuracy']:.1%}**, précision "
         f"**{t['precision']:.1%}**, rappel **{t['recall']:.1%}**, F1 **{t['f1']:.1%}**. "
         "Le détail (matrice de confusion, comparaison des modèles) est dans la page « Données et modèle ».")
+    if vl:
+        st.markdown(
+            f"Sur une validation locale de {vl['n_test']} messages camerounais écrits à part et jamais utilisés "
+            f"pour l'entraînement : exactitude **{vl['accuracy']:.1%}**, rappel **{vl['recall']:.1%}**.")
 
     st.markdown("""
 ### Limites

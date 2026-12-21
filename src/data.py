@@ -3,7 +3,7 @@ from datetime import datetime
 
 import pandas as pd
 
-from .config import COLUMNS, DATA_PATH, LABELS, SUGGESTIONS_PATH
+from .config import BASE_PATH, COLUMNS, DATA_PATH, LABELS, SUGGESTIONS_PATH
 
 
 def _key(msg: str) -> str:
@@ -58,7 +58,27 @@ def add_messages(rows: list[tuple[str, int]], source: str = "Ajout manuel") -> d
     return stats
 
 
+def ensure_base() -> int:
+    """Réinsère dans le dataset les messages du socle camerounais qui manqueraient.
+
+    Le socle (data/base_camerounaise.csv) est versionné avec le code : quoi qu'il arrive au
+    fichier de données (redémarrage, ancienne sauvegarde), ces messages sont toujours présents.
+    Retourne le nombre de messages réinsérés.
+    """
+    if not BASE_PATH.exists():
+        return 0
+    base = pd.read_csv(BASE_PATH, encoding="utf-8-sig")[COLUMNS]
+    df = load_dataset()
+    ids, keys = set(df["identifiant"]), {_key(m) for m in df["message"]}
+    manquants = base[~base["identifiant"].isin(ids) & ~base["message"].map(_key).isin(keys)]
+    if len(manquants):
+        save_dataset(pd.concat([df, manquants], ignore_index=True))
+    return int(len(manquants))
+
+
 def delete_messages(ids: list[str]) -> int:
+    ids = [i for i in ids if not str(i).startswith("CM")]  # le socle ne se supprime pas ici
+
     df = load_dataset()
     keep = df[~df["identifiant"].isin(ids)]
     save_dataset(keep)
